@@ -2099,11 +2099,9 @@ async function loadStats(){
   html += '<div class="charts"><div class="card chart"><h3>Dal menu alla conferma</h3><p>Ogni riga misura una cosa diversa: non vanno sommate.</p><div class="funnel">' +
     fn("Ordini registrati nel sistema", s.orders + s.cancelled, "arrivati in cucina, al tavolo o da asporto") +
     fn("Riepiloghi dell'ordine generati", ev ? (ev.riepilogo || 0) + (ev.riepilogo_chat || 0) : null, "il cliente ha visto il riepilogo nel carrello o in chat") +
-    fn("WhatsApp aperto con un ordine", ev ? ev.wa_ordine || 0 : null, "il cliente ha aperto WhatsApp: non sappiamo se ha inviato il messaggio") +
     fn("Richieste di prenotazione registrate", B ? B.richieste : null, "inviate con " + WAITER + (B && B.dalPannello ? " · più " + B.dalPannello + " inserite dal personale" : "")) +
-    fn("WhatsApp aperto con una prenotazione", ev ? ev.prenota_whatsapp || 0 : null, "non è una prova che il messaggio sia stato inviato o ricevuto") +
     fn("Prenotazioni confermate dal personale", B ? B.confermate : null, B ? B.inAttesa + " ancora in attesa · " + B.rifiutate + " rifiutate · " + B.noshow + " clienti non presentati" : "") +
-    '</div><div class="how">Le richieste e le conferme sono contate per giorno della prenotazione. Le aperture di WhatsApp vengono dai clic nel menu (le visite del personale non sono contate).</div></div>';
+    '</div><div class="how">Le richieste e le conferme sono contate per giorno della prenotazione.</div></div>';
   if (s.orders) {
     var hrs = s.byHour.filter(function(h){ return h.orders; }).map(function(h){ return h.h; });
     var h0 = Math.min(11, Math.min.apply(null, hrs)), h1 = Math.max(23, Math.max.apply(null, hrs));
