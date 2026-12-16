@@ -759,13 +759,7 @@ $("openInfo").onclick = function(){
   openSheet("info", { t: r.name, s: r.tagline }, body);
 };
 
-// prenotazione: modulo → messaggio WhatsApp già scritto
-function waNumber(){
-  var n = String(R.whatsapp || R.phone || "").replace(/[^\d+]/g, "");
-  if (n.indexOf("+") === 0) return n.slice(1);
-  if (n.indexOf("00") === 0) return n.slice(2);
-  return n ? "39" + n : "";
-}
+// prenotazione
 var DAYS_IT = ["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
 function closureOf(iso){ return (R.closures || []).filter(function(c){ return c && c.from && iso >= c.from && iso <= (c.to || c.from); })[0] || null; }
 function hoursOf(dateStr){
@@ -785,7 +779,7 @@ function bookRanges(iso){
 }
 function bookingOff(){ return R.booking_on === false; }
 var BK = { ppl: 2 };
-// prenotazione dal pulsante "Prenota": la richiesta arriva al pannello e si apre WhatsApp con il riepilogo
+// prenotazione dal pulsante "Prenota": la richiesta arriva direttamente nel pannello del ristorante
 $("bookBtn").onclick = function(){
   if (bookingOff()) {
     openSheet("book", { t: "Prenota un tavolo", s: R.name }, '<p style="margin:0">Al momento le prenotazioni online sono sospese. Per prenotare chiamaci' + (R.phone ? " al <b>" + esc(R.phone) + "</b>" : "") + ".</p>",
@@ -803,7 +797,7 @@ $("bookBtn").onclick = function(){
     '<label>Telefono<input id="bkPhone" type="tel" autocomplete="tel" maxlength="20" placeholder="Per la conferma del ristorante" value="' + esc(BK.phone || sv.phone || "") + '" required></label>' +
     '<label>Note (facoltative)<input id="bkNote" maxlength="150" placeholder="Es. seggiolone, tavolo all\'aperto, allergie…" value="' + esc(BK.note || "") + '"></label>' +
     "</form>";
-  var foot = '<button class="btn wa" style="width:100%" id="bkSend"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.8 0-1.3.7-2 1-2.3.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.3 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.7-.1l1.8.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg> Invia la richiesta</button>' +
+  var foot = '<button class="btn sea" style="width:100%" id="bkSend">Invia la richiesta</button>' +
     '<p style="margin:8px 0 0;font-size:11.5px;color:var(--muted);text-align:center">È una richiesta: il tavolo è confermato quando il ristorante ti risponde.</p>';
   openSheet("book", { t: "Prenota un tavolo", s: R.name }, body, foot);
   function check(){
@@ -827,14 +821,23 @@ $("bookBtn").onclick = function(){
     if (phone.replace(/\D/g, "").length < 6) return bad($("bkPhone"));
     BK.day = day; BK.time = $("bkTime").value; BK.name = name; BK.phone = phone; BK.note = $("bkNote").value.trim();
     store("cv-pickup", Object.assign(store("cv-pickup") || {}, { name: name, phone: phone }));
-    var when = longDay(day);
-    var txt = "Buongiorno " + R.name + ", vorrei prenotare un tavolo.\nGiorno: " + when + "\nOra: " + BK.time + "\nPersone: " + BK.ppl + "\nNome: " + name + "\nTelefono: " + phone + (BK.note ? "\nNota: " + BK.note : "") + "\nGrazie!";
-    TK.ev("prenota_riepilogo"); TK.ev("prenota_whatsapp"); TK.send();
-    window.open("https://wa.me/" + waNumber() + "?text=" + encodeURIComponent(txt), "_blank", "noopener");
-    // registra la richiesta nel pannello (stessa funzione della chat)
+    TK.ev("prenota_riepilogo"); TK.send();
+    // la richiesta arriva nel pannello (stessa funzione della chat)
+    var btn = this; btn.disabled = true; btn.textContent = "Invio in corso…";
     FL = { step: null, d: { day: day, time: BK.time, ppl: BK.ppl, name: name, phone: phone, note: BK.note, ref: newRef().replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 32) } };
-    prSave(true); FL = { step: null, d: {} };
-    closeSheet();
+    prSave(true).then(function(res){
+      FL = { step: null, d: {} };
+      if (!res.ok) {
+        btn.disabled = false; btn.textContent = "Riprova";
+        var w = $("bkWarn"); w.hidden = false; w.textContent = "Richiesta non inviata: " + res.error + ". Riprova" + (R.phone ? " oppure chiamaci al " + R.phone : "") + ".";
+        return;
+      }
+      openSheet("book", { t: "Richiesta inviata", s: R.name },
+        '<p style="margin:0 0 10px">' + (NOSEND ? "Modalità " + (MODE === "prova" ? "prova" : "anteprima") + ": la richiesta non viene trasmessa." : "Il ristorante ha ricevuto la tua richiesta per <b>" + esc(longDay(day)) + "</b> alle <b>" + esc(BK.time) + "</b>, " + pplTxt(BK.ppl) + ".") + "</p>" +
+        '<p style="margin:0;color:var(--muted)">Non è ancora una conferma: il ristorante ti contatta al <b>' + esc(phone) + "</b> per confermare il tavolo.</p>",
+        '<button class="btn sea full" id="bkOk">Ho capito</button>');
+      $("bkOk").onclick = closeSheet;
+    });
   };
 };
 // filtri
@@ -1408,13 +1411,6 @@ function applyCartTag(t){
 msgsEl.addEventListener("click", function(e){
   var f = e.target.closest("[data-fl]");
   if (f) { e.stopPropagation(); if (S.busy) return; TK.mq("Pulsante: " + qrLabel(f.dataset.fl)); bubble("u", esc(f.textContent.replace(/^[^\wÀ-ÿ]+/, "").trim() || f.textContent)); TK.ev("marina_msg"); flow(f.dataset.fl); return; }
-  var wa = e.target.closest("[data-wa]");
-  if (wa) {
-    TK.ev(wa.dataset.wa === "order" ? "wa_ordine" : "prenota_whatsapp");
-    if (wa.dataset.wa === "order") { TK.mq("Pulsante: invia ordine su WhatsApp"); flow("or:send"); TK.send(); return; }
-    if (wa.dataset.wa === "book") { prSave(); FL.step = null; setTimeout(function(){ say(renderRich(NOSEND ? "Fatto (in " + (MODE === "prova" ? "modalità prova" : "anteprima") + " la richiesta non viene inviata)." : "Richiesta inviata al ristorante ✅ Ti si è aperto anche WhatsApp con il riepilogo: premi invio per mandarcelo. Il tavolo è confermato solo quando il ristorante ti risponde. A presto!"), true); }, 700); }
-    TK.send(); return;
-  }
   var q = e.target.closest("[data-ask]");
   if (q) { e.stopPropagation(); TK.mq("Pulsante: " + String(q.dataset.ask).slice(0, 36)); ask(q.dataset.ask); return; }
   var x = e.target.closest("[data-excl],[data-vegon],[data-gosec]");
@@ -1434,8 +1430,8 @@ var samplePromise = (window.claude && typeof window.claude.use === "function") ?
 // nome della risposta rapida per le statistiche (mai nomi o telefoni dei clienti)
 function qrLabel(cmd){
   var a = String(cmd).split(":"), k = a[0] + ":" + (a[1] || "");
-  var L = { "pr:start": "Prenota un tavolo", "pr:startday": "Prenota il prossimo turno", "pr:day": "Prenotazione: giorno", "pr:time": "Prenotazione: ora", "pr:ppl": "Prenotazione: persone", "pr:name": "Prenotazione: nome", "pr:phone": "Prenotazione: telefono", "pr:note": "Prenotazione: nessuna nota",
-    "or:start": TABLE ? "Ordina al tavolo" : "Ordina da asporto", "or:done": "Ordine: ho finito", "or:name": "Ordine: nome", "or:time": "Ordine: orario di ritiro", "or:send": TABLE ? "Invia ordine in cucina" : "Invia ordine", "rec:": "Piatti consigliati", "day:": "Menu del giorno", "where:": "Dove siamo", "hours:": "Tutti gli orari" };
+  var L = { "pr:start": "Prenota un tavolo", "pr:startday": "Prenota il prossimo turno", "pr:day": "Prenotazione: giorno", "pr:time": "Prenotazione: ora", "pr:ppl": "Prenotazione: persone", "pr:name": "Prenotazione: nome", "pr:phone": "Prenotazione: telefono", "pr:note": "Prenotazione: nessuna nota", "pr:send": "Prenotazione: invia richiesta",
+    "or:start": TABLE ? "Ordina al tavolo" : "Ordina da asporto", "or:done": "Ordine: ho finito", "or:name": "Ordine: nome", "or:time": "Ordine: orario di ritiro", "or:phone": "Ordine: telefono", "or:send": TABLE ? "Invia ordine in cucina" : "Invia ordine", "rec:": "Piatti consigliati", "day:": "Menu del giorno", "where:": "Dove siamo", "hours:": "Tutti gli orari" };
   if (k === "or:cat") { var c = DATA.categories[+a[2]]; return "Sezione: " + (c ? c.name : "").slice(0, 30); }
   return L[k] || L[a[0] + ":"] || "Altro";
 }
@@ -1574,26 +1570,29 @@ function prNext(intro){
   }
   return prSummary(pre);
 }
-function prWaText(d){
-  return "Buongiorno " + R.name + ", vorrei prenotare un tavolo.\nGiorno: " + longDay(d.day) + "\nOra: " + d.time + "\nPersone: " + d.ppl + "\nNome: " + d.name + "\nTelefono: " + d.phone + (d.note ? "\nNota: " + d.note : "") + "\nGrazie!";
-}
 function prSummary(pre){
   var d = FL.d; FL.step = "pr_confirm";
   if (!d.ref) d.ref = newRef().replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 32);
   store("cv-pickup", Object.assign(store("cv-pickup") || {}, { name: d.name, phone: d.phone }));
-  var href = "https://wa.me/" + waNumber() + "?text=" + encodeURIComponent(prWaText(d));
   TK.ev("prenota_riepilogo");
-  return say(renderRich((pre || "") + "Ecco il riepilogo della tua **richiesta** di prenotazione:\n**" + longDay(d.day) + "** alle **" + d.time + "**\n" + pplTxt(d.ppl) + " · a nome **" + esc(d.name) + "**\nTelefono " + esc(d.phone) + (d.note ? "\nNota: " + esc(d.note) : "") + "\n\nSe è tutto giusto tocca il pulsante: la richiesta arriva al ristorante e si apre WhatsApp con il riepilogo già scritto, ti basta premere invio. Il tavolo è confermato solo quando il ristorante ti risponde. Se vuoi cambiare qualcosa, scrivimelo pure (per esempio \"facciamo alle 21\").") +
-    '<div class="qrs"><a class="qa wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="book">Invia su WhatsApp</a>' + fbtn("pr:start", "Ricomincia") + "</div>");
+  return say(renderRich((pre || "") + "Ecco il riepilogo della tua **richiesta** di prenotazione:\n**" + longDay(d.day) + "** alle **" + d.time + "**\n" + pplTxt(d.ppl) + " · a nome **" + esc(d.name) + "**\nTelefono " + esc(d.phone) + (d.note ? "\nNota: " + esc(d.note) : "") + "\n\nSe è tutto giusto tocca **Invia la richiesta**: arriva subito al ristorante. Il tavolo è confermato solo quando il ristorante ti contatta. Se vuoi cambiare qualcosa, scrivimelo pure (per esempio \"facciamo alle 21\").") +
+    fbtns([fbtn("pr:send", "Invia la richiesta", "pri"), fbtn("pr:start", "Ricomincia")]));
 }
-// salva la prenotazione nel pannello quando il cliente tocca il pulsante WhatsApp
+// invia la richiesta di prenotazione al pannello del ristorante; risolve con { ok, error }
 function prSave(fromSheet){
-  var d = FL.d; if (!d || !d.day || !d.phone || d.saved === d.ref) return;
-  d.saved = d.ref; if (!fromSheet) TK.ev("prenota");
-  var hist = (store("cv-bookings-" + R.order_prefix) || []).filter(function(x){ return x.ref !== d.ref; });
-  hist.unshift({ ref: d.ref, day: d.day, time: d.time, ppl: d.ppl, name: d.name, at: Date.now() }); store("cv-bookings-" + R.order_prefix, hist.slice(0, 20));
-  if (NOSEND) return;
-  try { fetch("/api/prenotazioni", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day: d.day, time: d.time, ppl: d.ppl, name: d.name, phone: d.phone, note: d.note || "", ref: d.ref }) }).catch(function(){}); } catch (e) {}
+  var d = FL.d;
+  if (!d || !d.day || !d.time || !d.phone) return Promise.resolve({ ok: false, error: "mancano dei dati" });
+  if (d.saved && d.saved === d.ref) return Promise.resolve({ ok: true });
+  var done = function(){
+    d.saved = d.ref; if (!fromSheet) TK.ev("prenota");
+    var hist = (store("cv-bookings-" + R.order_prefix) || []).filter(function(x){ return x.ref !== d.ref; });
+    hist.unshift({ ref: d.ref, day: d.day, time: d.time, ppl: d.ppl, name: d.name, at: Date.now() }); store("cv-bookings-" + R.order_prefix, hist.slice(0, 20));
+    return { ok: true };
+  };
+  if (NOSEND) return Promise.resolve(done());
+  return fetch("/api/prenotazioni", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ day: d.day, time: d.time, ppl: d.ppl, name: d.name, phone: d.phone, note: d.note || "", ref: d.ref }) })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) return { ok: false, error: j.error || "errore del server" }; return done(); }); })
+    .catch(function(){ return { ok: false, error: "connessione assente" }; });
 }
 function prOff(){ FL = { step: null, d: {} }; return say(renderRich("Al momento le prenotazioni online sono sospese 🙏 Per prenotare chiamaci" + (R.phone ? " al **" + esc(R.phone) + "**" : "") + ".") + (R.phone ? '<div class="qrs"><a class="qa" href="tel:' + esc(String(R.phone).replace(/[^\d+]/g, "")) + '">Chiama</a></div>' : ""), true); }
 function prFlow(sub, val){
@@ -1607,6 +1606,16 @@ function prFlow(sub, val){
   if (sub === "name") { d.name = val; return prNext(); }
   if (sub === "phone") { d.phone = val; return prNext(); }
   if (sub === "note") { d.note = val; return prNext(); }
+  if (sub === "send") {
+    if (!d.day || !d.time || !d.ppl || !d.name || !d.phone) return prNext();
+    return say("Invio la richiesta al ristorante… ⏳", true).then(function(w){
+      return prSave().then(function(res){
+        if (!res.ok) { w.innerHTML = esc("Non sono riuscita a inviare la richiesta: " + res.error + ".") + fbtns([fbtn("pr:send", "Riprova", "pri"), fbtn("pr:start", "Ricomincia")]); return; }
+        var ph = d.phone; FL = { step: null, d: {} };
+        w.innerHTML = renderRich(NOSEND ? "Fatto (in " + (MODE === "prova" ? "modalità prova" : "anteprima") + " la richiesta non viene inviata)." : "Richiesta inviata al ristorante ✅ Non è ancora una conferma: ti contattano al **" + esc(ph) + "** per confermare il tavolo. A presto!");
+      });
+    });
+  }
 }
 // testo scritto durante la prenotazione
 function prText(t){
@@ -1614,6 +1623,7 @@ function prText(t){
   if (/^(annulla|basta|stop|lascia stare|niente|non importa)\b/i.test(t.trim())) { FL = { step: null, d: {} }; say("Va bene, nessun problema. Se cambi idea sono qui!", true); return true; }
   if (st === "pr_name" && !p.name && !got && t.length >= 2 && t.split(/\s+/).length <= 4 && !/\?$/.test(t)) p.name = t.trim().replace(/\b\w/g, function(c){ return c.toUpperCase(); }).slice(0, 60);
   if (st === "pr_phone" && !p.phone) { var dg = t.replace(/\D/g, ""); if (dg.length >= 6 && dg.length <= 15) p.phone = t.replace(/[^\d+ ]/g, "").trim().slice(0, 20); else if (!got) { say("Il numero non mi sembra giusto. Riprova, per esempio 333 1234567.", true); return true; } }
+  if (st === "pr_confirm" && /^(si|sì|ok|okay|va bene|invia|manda|confermo|conferma)\b/i.test(t.trim()) && !/\d/.test(t)) { flow("pr:send"); return true; }
   if (st === "pr_note" && /^(no|nessuna|niente|no grazie|nessuna nota|va bene cosi|va bene così|tutto ok|ok)[.!]?$/i.test(t.trim())) { d.note = ""; return prNext(), true; }
   if (st === "pr_note" && !got) { d.note = t.trim().slice(0, 150); return prNext(), true; }
   if (!Object.keys(p).length) {
@@ -1645,10 +1655,6 @@ function upsell(){
   return "";
 }
 function catOfId(id){ return DATA.categories.filter(function(c){ return c.items.some(function(p){ return p.id === id; }); })[0]; }
-function orderWaText(){
-  return "Ciao " + R.name + "! Vorrei ordinare da asporto:\n" + S.cart.map(function(l){ return l.qty + " x " + BY[l.id].name + (l.note ? " (" + l.note + ")" : "") + " - " + euro(BY[l.id].price * l.qty); }).join("\n") +
-    "\nTotale: " + euro(total()) + "\nNome: " + FL.d.name + "\nRitiro alle: " + FL.d.time + "\nPago al ritiro. Grazie!";
-}
 // aperto o chiuso adesso, e prossimo turno
 function openNow(){
   var now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
@@ -1713,23 +1719,28 @@ async function flow(cmd){
     if (sub === "time") {
       FL.d.time = val; FL.step = "or_confirm";
       if (!FL.d.name) { FL.step = "or_name"; return say(renderRich("A che nome metto l'ordine?"), true); }
-      var href = "https://wa.me/" + waNumber() + "?text=" + encodeURIComponent(orderWaText());
+      if (!FL.d.phone) FL.d.phone = (store("cv-pickup") || {}).phone || "";
+      if (!FL.d.phone) { FL.step = "or_phone"; return say(renderRich("Mi lasci un **numero di telefono**? Serve al ristorante solo se c'è bisogno di contattarti per l'ordine."), true); }
       TK.ev("riepilogo_chat");
-      return say(renderRich("Ecco il riepilogo 📋\n" + cartLines() + "\n**Totale " + euro(total()) + "**\nA nome di **" + esc(FL.d.name) + "** · ritiro alle **" + val + "**\n\nTocca il pulsante: si apre WhatsApp con l'ordine già scritto e l'ordine arriva anche in cucina.") +
-        '<div class="qrs"><a class="qa wa" href="' + esc(href) + '" target="_blank" rel="noopener" data-wa="order">Invia l\'ordine su WhatsApp</a><button type="button" data-cart="1">Modifica</button></div>');
+      return say(renderRich("Ecco il riepilogo 📋\n" + cartLines() + "\n**Totale " + euro(total()) + "**\nA nome di **" + esc(FL.d.name) + "** · ritiro alle **" + val + "**\nTelefono " + esc(FL.d.phone) + "\n\nTocca **Invia l'ordine**: arriva subito in cucina. Paghi al ritiro.") +
+        fbtns([fbtn("or:send", "Invia l'ordine", "pri"), '<button type="button" data-cart="1">Modifica</button>']));
+    }
+    if (sub === "phone") {
+      FL.d.phone = val; store("cv-pickup", Object.assign(store("cv-pickup") || {}, { phone: val }));
+      return flow("or:time:" + FL.d.time);
     }
     if (sub === "send") {
       if (!S.cart.length) return flow("or:done");
       if (!orderRef) orderRef = newRef();
       var payload = { note: S.note, ref: orderRef, items: S.cart.map(function(l){ return { id: l.id, q: l.qty, nota: l.note || "" }; }) }, where;
       if (TABLE) { payload.table = TABLE; where = { table: TABLE }; }
-      else { payload.type = "asporto"; payload.via = "whatsapp"; payload.name = FL.d.name; payload.phone = (store("cv-pickup") || {}).phone || ""; payload.time = FL.d.time; where = { asporto: true, time: FL.d.time }; }
-      var w = await say(TABLE ? "Invio l'ordine in cucina… ⏳" : "Mando l'ordine anche alla cucina… ⏳", true);
+      else { payload.type = "asporto"; payload.name = FL.d.name; payload.phone = FL.d.phone || (store("cv-pickup") || {}).phone || ""; payload.time = FL.d.time; where = { asporto: true, time: FL.d.time }; }
+      var w = await say("Invio l'ordine in cucina… ⏳", true);
       if (NOSEND) { w.innerHTML = "Ordine pronto! (" + (MODE === "prova" ? "modalità prova" : "anteprima") + ": non viene trasmesso)"; closeChat(); showDone(where, null); return; }
       try {
         var j = await sendOrder(payload, where);
         FL = { step: null, d: {} };
-        w.innerHTML = renderRich("Fatto! 🎉 Ordine **#" + j.code + "** " + (TABLE ? "inviato alla cucina." : "ricevuto anche dalla cucina.") + " Puoi seguirne lo stato in alto nel menu.");
+        w.innerHTML = renderRich("Fatto! 🎉 Ordine **#" + j.code + "** " + (TABLE ? "inviato alla cucina." : "ricevuto dalla cucina. Paghi al ritiro.") + " Puoi seguirne lo stato in alto nel menu.");
         setTimeout(function(){ closeChat(); showDone(where, j); }, 900);
       } catch (e) { w.innerHTML = esc("Non sono riuscita a inviare l'ordine: " + (e.message || e) + ".") + fbtns([fbtn("or:send", "Riprova"), '<button type="button" data-cart="1">Apri il carrello</button>']); }
       return;
@@ -1750,8 +1761,14 @@ async function flow(cmd){
 function flowText(t){
   var st = FL.step; if (!st) return false;
   if (/^pr_/.test(st)) return prText(t);
+  if (st === "or_phone") {
+    if (/^(annulla|basta|stop|lascia stare)\b/i.test(t.trim())) { FL.step = null; return false; }
+    var dg = t.replace(/\D/g, "");
+    if (dg.length >= 6 && dg.length <= 15) { flow("or:phone:" + t.replace(/[^\d+ ]/g, "").trim().slice(0, 20)); return true; }
+    say("Il numero non mi sembra giusto. Riprova, per esempio 333 1234567.", true); return true;
+  }
   if (st === "or_confirm") {
-    if (TABLE && /^(si|sì|ok|okay|va bene|invia|manda|confermo|conferma)\b/i.test(t.trim())) { flow("or:send"); return true; }
+    if (/^(si|sì|ok|okay|va bene|invia|manda|confermo|conferma)\b/i.test(t.trim())) { flow("or:send"); return true; }
     FL.step = null; return false;
   }
   // una domanda o una frase che non c'entra: esco dalla conversazione guidata e rispondo normalmente
