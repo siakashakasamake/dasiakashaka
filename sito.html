@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Da Shaka · Ristorante di pesce a Vigolzone</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:#06222f;color:#f5efe4;font-family:Manrope,system-ui,sans-serif;padding-bottom:84px}
+a{color:inherit;text-decoration:none}
+[hidden]{display:none!important}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:500}
+.w{max-width:980px;margin:0 auto;padding:0 26px}
+.hero{min-height:88svh;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(rgba(6,34,47,.65),rgba(6,34,47,.2) 35%,rgba(6,34,47,.82) 72%,#06222f),url(img/P05.webp) center/cover}
+.hero .w{width:100%}
+.brand{padding-top:28px;font-weight:800;letter-spacing:.2em;font-size:13px}
+.k{font-size:11px;letter-spacing:.18em;font-weight:800;color:#ff9a76;text-transform:uppercase;margin-bottom:10px}
+h1{font-size:clamp(54px,11vw,104px);line-height:1;margin-bottom:24px}
+.btns{display:flex;gap:10px;padding-bottom:26px;max-width:460px}
+.b{flex:1;text-align:center;padding:16px 8px;border-radius:99px;font-weight:800;font-size:15px;border:1.5px solid rgba(245,239,228,.5)}
+.b.c{background:#e8633f;border-color:#e8633f}
+section{padding:34px 0}
+h2{font-size:32px;margin-bottom:16px}
+ul{list-style:none}
+li{display:flex;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid rgba(245,239,228,.18);font-size:16px}
+.light{background:#f5efe4;color:#06222f}
+.light .k{color:#b4472a}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.d img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;display:block}
+.d h3{font-size:16px;font-weight:700;line-height:1.2;margin-top:8px}
+.d span{font-size:13px;color:#b4472a;font-weight:800}
+.all{display:block;margin-top:22px;text-align:center;border:1.5px solid #06222f;border-radius:99px;padding:14px;font-weight:800;font-size:14px}
+p{font-size:15px;line-height:1.65;opacity:.88;max-width:620px}
+.hours li{font-size:14px;padding:9px 0}
+.demo{font-size:12px;opacity:.65;padding-bottom:20px}
+.bar{transition:transform .25s,visibility .25s;position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:rgba(6,34,47,.95);border-top:1px solid rgba(245,239,228,.15)}
+.bar .b{padding:13px 8px}
+.bar.off{transform:translateY(150%);visibility:hidden}
+@media(min-width:760px){.grid{grid-template-columns:repeat(4,1fr)}.bar{left:auto;right:20px;bottom:20px;width:340px;border-radius:99px;border:0;padding:10px}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="w brand">DA SHAKA</div>
+  <div class="w">
+    <div class="k">Ristorante di pesce · Vigolzone</div>
+    <h1>Il mare,<br>a tavola<br>stasera.</h1>
+    <div class="btns"><a class="b c" href="index.html?prenota">Prenota</a><a class="b" href="index.html">Il menù</a></div>
+  </div>
+</header>
+
+<section id="todaySec" hidden><div class="w"><div class="k">Oggi dal mare</div><ul id="today"></ul></div></section>
+
+<section class="light" id="dishSec" hidden><div class="w">
+  <div class="k">Da assaggiare</div><h2>I nostri piatti</h2>
+  <div class="grid" id="dishes"></div>
+  <a class="all" href="index.html">Vedi tutto il menù</a>
+</div></section>
+
+<section id="storySec" hidden><div class="w"><h2>La nostra storia</h2><p id="story"></p></div></section>
+
+<section id="infoSec" hidden><div class="w">
+  <h2>Vieni a trovarci</h2><p id="addr"></p>
+  <ul class="hours" id="hours" style="margin:14px 0"></ul>
+  <p><a id="map" target="_blank" rel="noopener"><u>Apri la mappa</u></a></p>
+</div></section>
+<div class="w demo" id="demo" hidden>Sito dimostrativo: contatti e dati sono inventati.</div>
+
+<nav class="bar off" id="bar"><a class="b c" href="index.html?prenota">Prenota</a><a class="b" id="call" hidden>Chiama</a></nav>
+
+<script>
+(function(){
+"use strict";
+var SIGNATURE = ["A11", "P05", "P01", "S08", "A02", "S01"]; // si mostrano i primi 4 disponibili
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function euro(n){ n = Number(n); return "€" + (Number.isInteger(n) ? n : n.toFixed(2).replace(".", ",")); }
+function show(id){ $(id).hidden = false; }
+
+// la barra compare solo quando i pulsanti di apertura escono dallo schermo
+if (window.IntersectionObserver) new IntersectionObserver(function(e){ $("bar").classList.toggle("off", e[0].isIntersecting); }).observe(document.querySelector(".hero .btns"));
+else $("bar").classList.remove("off");
+
+// piatti, prezzi e orari arrivano dal pannello, come nel menù
+fetch("/api/menu", { cache: "no-store" }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+  if (!j || !j.data) return;
+  var R = j.data.restaurant, C = j.data.categories, by = {};
+  C.forEach(function(c){ c.items.forEach(function(i){ by[i.id] = i; }); });
+  var today = C.filter(function(c){ return /giorno/i.test(c.name); })[0];
+  var list = today ? today.items.filter(function(i){ return i.av; }) : [];
+  if (list.length) { $("today").innerHTML = list.map(function(i){ return "<li><span>" + esc(i.name) + "</span><b>" + euro(i.price) + "</b></li>"; }).join(""); show("todaySec"); }
+  var dishes = SIGNATURE.map(function(id){ return by[id]; }).filter(function(i){ return i && i.av; }).slice(0, 4);
+  if (dishes.length) { $("dishes").innerHTML = dishes.map(function(i){ return '<div class="d"><img src="img/' + esc(i.id) + '.webp" alt="" loading="lazy"><h3>' + esc(i.name) + "</h3><span>" + euro(i.price) + "</span></div>"; }).join(""); show("dishSec"); }
+  if (R.description) { $("story").textContent = R.description; show("storySec"); }
+  var where = [R.address, [R.postal_code, R.city].filter(Boolean).join(" "), R.province && "(" + R.province + ")"].filter(Boolean).join(", ").replace(", (", " (");
+  $("addr").textContent = where;
+  $("map").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(where);
+  $("hours").innerHTML = (R.opening_hours || []).map(function(h){ return "<li><span>" + esc(h.day) + "</span><b>" + esc(h.hours) + "</b></li>"; }).join("");
+  show("infoSec");
+  if (R.phone) { $("call").href = "tel:" + R.phone.replace(/\s/g, ""); show("call"); }
+  if (R.demo) show("demo");
+}).catch(function(){});
+})();
+</script>
+</body>
+</html>

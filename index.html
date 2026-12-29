@@ -1940,6 +1940,8 @@ async function loadLive(){
   } catch (e) {}
 }
 loadLive(); setInterval(loadLive, 60000);
+// link "Prenota" dalla home (sito.html)
+if (/[?&]prenota\b/.test(location.search)) $("bookBtn").click();
 })();
 </script>
 
