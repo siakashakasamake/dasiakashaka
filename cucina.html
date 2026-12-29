@@ -94,6 +94,9 @@ summary{cursor:pointer;font-weight:700;color:var(--ink-2);padding:6px 4px}
 .toast b{display:block}
 @keyframes drop{from{transform:translateY(-110%);opacity:0}to{transform:none;opacity:1}}
 
+.unlock{position:fixed;inset:0;z-index:40;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;background:rgba(6,37,54,.92);color:#fff;font-size:26px;font-weight:800;text-align:center}
+.unlock[hidden]{display:none}
+.unlock small{font-size:15px;font-weight:600;opacity:.85;max-width:420px}
 .gate{min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(160deg,var(--sea-950),var(--sea-700))}
 .gate form{width:100%;max-width:360px;background:#fff;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
 .gate h1{margin:0;font-family:var(--display);font-size:28px;letter-spacing:.08em;color:var(--sea-950)}
@@ -129,12 +132,13 @@ summary{cursor:pointer;font-weight:700;color:var(--ink-2);padding:6px 4px}
       <span class="live" id="live"><i></i><span id="liveTxt">Collegamento…</span></span>
       <div class="tools">
         <span class="clock tn" id="clock"></span>
-        <button class="hbtn warn" id="soundBtn">🔕 Attiva suono</button>
+        <button class="hbtn warn" id="soundBtn" title="Prova il suono">🔕 Suono bloccato</button>
         <button class="hbtn" id="logout" title="Esci">Esci</button>
       </div>
     </div>
   </header>
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <button type="button" class="unlock" id="unlock" hidden>🔔 Tocca per attivare il suono<small>Il browser blocca l'audio finché non si tocca la pagina. Senza questo tocco i nuovi ordini non suonano.</small></button>
   <main>
     <div class="cols" id="cols"></div>
     <details id="doneBox"><summary id="doneSum">Completati</summary><ul class="done" id="doneList"></ul></details>
@@ -165,7 +169,7 @@ var orders = {}, known = null, fresh = {}, busy = {}, askCancel = null, timer = 
 
 // ---------- PIN ----------
 function showGate(msg){ $("app").hidden = true; $("gate").hidden = false; $("pinErr").textContent = msg || ""; $("pin").value = ""; $("pin").focus(); clearTimeout(timer); }
-$("pinForm").addEventListener("submit", function(e){ e.preventDefault(); PIN = $("pin").value.trim(); ls("cv-kitchen-pin-da-shaka", PIN); start(); });
+$("pinForm").addEventListener("submit", function(e){ e.preventDefault(); PIN = $("pin").value.trim(); ls("cv-kitchen-pin-da-shaka", PIN); unlockSound(); start(); });
 $("logout").onclick = function(){ ls("cv-kitchen-pin-da-shaka", null); PIN = ""; showGate(); };
 
 async function api(method, body){
@@ -179,7 +183,7 @@ async function api(method, body){
 function start(){
   if (!PIN) return showGate();
   $("gate").hidden = true; $("app").hidden = false;
-  known = null; poll();
+  known = null; showSound(); poll();
 }
 
 // ---------- aggiornamento automatico ----------
@@ -198,8 +202,8 @@ async function poll(){
     Object.keys(orders).forEach(function(id){ if (!ids[id]) delete orders[id]; });
     known = known || {}; j.orders.forEach(function(o){ known[o.id] = 1; });
     arrived.forEach(function(o){ toast("Nuovo ordine · " + (isTo(o) ? "Asporto ore " + (o.pickup ? o.pickup.time : "") : "Tavolo " + o.table), "#" + o.code + " · " + euro(o.total)); });
-    if (arrived.length) chime();
     render();
+    ring();
   } catch (e) {
     if (String(e.message) === "PIN errato") return;
     failures++; setLive(false);
@@ -274,7 +278,8 @@ function toast(t, s, err){
   el.innerHTML = '<span style="font-size:24px">' + (err ? "⚠️" : "🛎️") + "</span><div><b>" + esc(t) + "</b><span>" + esc(s) + "</span></div>";
   $("toasts").appendChild(el); setTimeout(function(){ el.remove(); }, err ? 5000 : 8000);
 }
-var ctx = null, soundOn = false;
+var ctx = null;
+var RING_MS = 3000;
 function beep(){
   if (!ctx) return; var t0 = ctx.currentTime + .02;
   [[880, 0], [1320, .16], [880, .55], [1320, .71]].forEach(function(n){
@@ -283,17 +288,35 @@ function beep(){
     o.connect(g).connect(ctx.destination); o.start(t0 + n[1]); o.stop(t0 + n[1] + .35);
   });
 }
-function chime(){ if (soundOn && ctx) { if (ctx.state !== "running") ctx.resume().then(beep).catch(function(){}); else beep(); } }
-function setSound(on){ soundOn = on; $("soundBtn").textContent = on ? "🔔 Suono attivo" : "🔕 Attiva suono"; $("soundBtn").classList.toggle("warn", !on); ls("cv-sound-da-shaka", on ? "1" : "0"); }
-$("soundBtn").onclick = function(){
-  if (soundOn) return setSound(false);
-  try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) { return; }
-  setSound(true); beep();
-};
-if (ls("cv-sound-da-shaka") === "1") { // si riattiva al primo tocco sulla pagina
-  var unlock = function(){ try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); setSound(true); } catch (e) {} };
-  window.addEventListener("pointerdown", unlock, { once: true });
+// il suono è sempre attivo: non si può spegnere dalla pagina
+function soundReady(){ return !!ctx && ctx.state === "running"; }
+function showSound(){
+  var on = soundReady();
+  $("soundBtn").textContent = on ? "🔔 Suono attivo" : "🔕 Suono bloccato";
+  $("soundBtn").classList.toggle("warn", !on);
+  $("unlock").hidden = on;
 }
+function unlockSound(){
+  try {
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); ctx.onstatechange = function(){ showSound(); ring(); }; }
+    if (ctx.state !== "running") ctx.resume().then(showSound).catch(function(){});
+  } catch (e) {}
+  showSound();
+}
+// suona finché resta un ordine che la cucina non ha preso in carico
+function waiting(){ return Object.keys(orders).some(function(k){ var s = orders[k].status; return s === "new" || s === "accepted"; }); }
+var lastRing = 0;
+function ring(){
+  if ($("app").hidden || !waiting()) return;
+  if (!soundReady()) { if (ctx) ctx.resume().catch(function(){}); return; }
+  if (Date.now() - lastRing < RING_MS - 500) return;
+  lastRing = Date.now(); beep();
+}
+setInterval(ring, RING_MS);
+window.addEventListener("pointerdown", function(){ var was = soundReady(); unlockSound(); if (!was) setTimeout(ring, 100); });
+window.addEventListener("keydown", unlockSound);
+$("soundBtn").onclick = function(){ unlockSound(); if (soundReady()) beep(); };
+unlockSound(); // parte subito se il browser lo consente
 
 // ---------- orologio, schermo acceso ----------
 function tick(){ $("clock").textContent = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" }); }
