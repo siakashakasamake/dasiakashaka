@@ -285,6 +285,7 @@ textarea.in:focus{border-color:var(--sea-700);background:#fff}
 .qrs.main button:active,.qrs.main .qa:active{background:var(--sea-50)}
 .mbtns{align-self:stretch;padding:2px 2px 4px}
 .mbtns .qrs.main{margin-top:2px}
+.mbar:empty{display:none}
 .mbar{padding:10px 14px 6px;border-top:1px solid var(--line);background:#fff}
 .mbar .qrs.main{margin:0;gap:8px}
 .mbar .qrs.main button,.mbar .qrs.main .qa{min-height:42px;padding:8px 8px;font-size:13.5px;box-shadow:none}
@@ -1372,7 +1373,7 @@ var LOCAL = (function(){
 })();
 
 var USE_AI = true; // false = Marina risponde solo con i dati del menu (nessuna API, nessun costo)
-function quick(list){ return list && list.length ? '<div class="qrs">' + list.map(function(q){ return '<button type="button" data-ask="' + esc(q) + '">' + esc(q) + "</button>"; }).join("") + "</div>" : ""; }
+function quick(){ return ""; } // niente domande preimpostate: il cliente scrive liberamente
 function localAnswer(text, b){
   var r = LOCAL.reply(text);
   if (r.nr) TK.nr(text, "auto");
@@ -1790,7 +1791,6 @@ function greet(){
   else if (st.iso) bubble("m", renderRich("Ciao! 👋 Sono **Marina**. Adesso siamo chiusi 😴 riapriamo " + st.when + " alle " + st.at + ". Se hai bisogno di aiuto sono qui: chiedimi pure!"));
   else bubble("m", renderRich("Ciao! 👋 Sono **Marina**. Se hai bisogno di aiuto sono qui: chiedimi pure!"));
 }
-$("mbar").innerHTML = mainButtons();
 $("mbar").addEventListener("click", function(e){
   var cl = e.target.closest('a[href^="tel:"]'); if (cl) { TK.ev("chiama"); TK.mq("Pulsante: Chiama"); TK.send(); return; }
   var f = e.target.closest("[data-fl]"); if (!f) return;
